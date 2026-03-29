@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APT — living in color</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&family=Bebas+Neue&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://www.paypal.com/sdk/js?client-id=sb&currency=USD"></script>
+<style>
+/* ===== BASE ===== */
+:root {
+  --bg: #07000f; --bg2: #0d0019; --bg3: #130020;
+  --border: rgba(130,90,200,0.1); --border2: rgba(160,100,240,0.35);
+  --text: #f0ebff; --muted: #8a7aaa;
+  --accent: #9d6eff; --accent2: #c084fc;
+  --pink: #ff6eb4; --cyan: #44ffd1;
+  --success: #6effb0; --danger: #ff6b6b; --warning: #ffb347;
+  --font-head: 'Syne', sans-serif;
+  --font-mono: 'Space Mono', monospace;
+  --font-display: 'Bebas Neue', cursive;
+  --shadow-glow: 0 0 30px rgba(157,110,255,0.3);
+  --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+body { background: var(--bg); color: var(--text); font-family: var(--font-mono); min-height: 100vh; overflow-x: hidden; cursor: none; }
+::selection { background: rgba(157,110,255,0.4); color: #fff; }
+#cursor { position: fixed; width: 10px; height: 10px; background: var(--accent); border-radius: 50%; pointer-events: none; z-index: 9999; transform: translate(-50%,-50%); transition: width 0.15s, height 0.15s, background 0.15s; mix-blend-mode: screen; }
+#cursor-ring { position: fixed; width: 32px; height: 32px; border: 1px solid rgba(157,110,255,0.6); border-radius: 50%; pointer-events: none; z-index: 9998; transform: translate(-50%,-50%); transition: width 0.3s, height 0.3s, transform 0.08s linear; }
+body:has(button:hover) #cursor, body:has(a:hover) #cursor { width: 18px; height: 18px; background: var(--pink); }
+.grid-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; background-image: linear-gradient(rgba(157,110,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(157,110,255,0.04) 1px, transparent 1px); background-size: 44px 44px; }
+.vignette { position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(7,0,15,0.85) 100%); }
+.scanlines { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 4px); opacity: 0.5; }
+.noise { position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.03; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"); background-size: 200px; }
+.app { position: relative; z-index: 2; max-width: 1440px; margin: 0 auto; padding: 0 28px 100px; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 32px 0 28px; border-bottom: 1px solid var(--border); margin-bottom: 40px; flex-wrap: wrap; gap: 16px; }
+.logo { font-family: var(--font-display); font-size: 52px; letter-spacing: 3px; background: linear-gradient(135deg, #9d6eff 0%, #c084fc 40%, #ff6eb4 80%, #44ffd1 100%); -webkit-background-clip: text; background-clip: text; color: transparent; line-height: 1; }
+.logo-sub { font-size: 12px; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
+.header-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.account-btn { background: transparent; border: 1px solid var(--border2); border-radius: 40px; padding: 10px 22px; font-family: var(--font-mono); font-size: 12px; color: var(--text); cursor: pointer; transition: var(--transition); display: flex; align-items: center; gap: 8px; }
+.account-btn:hover { border-color: var(--accent); background: rgba(157,110,255,0.12); }
+.account-btn.creator { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; border: none; font-weight: 700; }
+.theme-toggle { background: transparent; border: 1px solid var(--border2); border-radius: 40px; padding: 10px 16px; font-size: 16px; cursor: pointer; transition: var(--transition); }
+.theme-toggle:hover { border-color: var(--accent); }
+.tabs { display: flex; margin-bottom: 40px; border-bottom: 1px solid var(--border); gap: 4px; flex-wrap: wrap; overflow-x: auto; }
+.tab-btn { background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--muted); font-family: var(--font-mono); font-size: 12px; padding: 14px 24px; cursor: pointer; transition: var(--transition); letter-spacing: 0.05em; margin-bottom: -1px; font-weight: 600; white-space: nowrap; }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-panel { display: none; animation: fadeIn 0.3s ease; }
+.tab-panel.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.creator-banner { background: linear-gradient(135deg, rgba(157,110,255,0.18), rgba(192,132,252,0.18)); border: 1px solid var(--accent); border-radius: 20px; padding: 20px 28px; margin-bottom: 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; }
+.creator-badge-large { background: linear-gradient(135deg, var(--accent), var(--pink)); color: #000; padding: 6px 18px; border-radius: 40px; font-weight: 700; font-size: 12px; }
+.fee-auction { background: linear-gradient(135deg, rgba(157,110,255,0.1), rgba(192,132,252,0.1)); border: 1px solid var(--border2); border-radius: 20px; padding: 20px 28px; margin-bottom: 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; }
+.fee-value { font-family: var(--font-display); font-size: 48px; color: var(--accent); line-height: 1; letter-spacing: 2px; }
+.fee-counter { background: var(--bg3); border-radius: 60px; padding: 10px 28px; border: 1px solid var(--border2); text-align: center; }
+.fee-counter span { font-size: 30px; font-weight: 800; color: var(--accent2); }
+.generator-panel { background: var(--bg2); border: 1px solid var(--border); border-radius: 24px; padding: 36px; margin-bottom: 52px; }
+.promo-section { margin-bottom: 24px; }
+.promo-input-group { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.promo-input, .prompt-input { background: var(--bg3); border: 1px solid var(--border2); border-radius: 12px; padding: 13px 20px; color: var(--text); font-family: var(--font-mono); font-size: 13px; outline: none; transition: var(--transition); }
+.promo-input { border-radius: 40px; flex: 1; }
+.promo-input:focus, .prompt-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(157,110,255,0.15); }
+.apply-promo-btn { background: transparent; border: 1px solid var(--border2); border-radius: 40px; padding: 13px 24px; color: var(--text); cursor: pointer; transition: var(--transition); font-family: var(--font-mono); font-size: 12px; }
+.apply-promo-btn:hover { border-color: var(--accent); color: var(--accent); }
+.promo-status { font-size: 11px; padding: 6px 14px; border-radius: 20px; margin-top: 8px; display: inline-block; }
+.promo-status.creator { background: rgba(157,110,255,0.2); color: var(--accent2); border: 1px solid var(--accent); }
+.gen-controls { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; margin-bottom: 28px; }
+.prompt-input { width: 100%; }
+.mint-btn { background: linear-gradient(135deg, var(--accent), #b87cff); color: #000; border: none; border-radius: 12px; padding: 14px 28px; font-family: var(--font-mono); font-size: 14px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: var(--transition); white-space: nowrap; }
+.mint-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(157,110,255,0.4); }
+.mint-btn.creator-mode { background: linear-gradient(135deg, #c084fc, #ff6eb4); box-shadow: 0 0 20px rgba(192,132,252,0.4); }
+.creator-badge { background: linear-gradient(135deg, var(--accent), var(--pink)); color: #000; border-radius: 20px; padding: 3px 10px; font-size: 10px; font-weight: 800; margin-left: 8px; }
+.grad-preview-area { border-radius: 16px; overflow: hidden; border: 1px solid var(--border); margin-bottom: 24px; opacity: 0; transform: translateY(12px); transition: opacity 0.5s, transform 0.5s; position: relative; }
+.grad-preview-area.show { opacity: 1; transform: translateY(0); }
+.grad-canvas { width: 100%; height: 200px; display: block; cursor: crosshair; }
+.ripple-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; border-radius: 16px; }
+.grad-stops-row { display: flex; background: var(--bg3); }
+.grad-stop-cell { flex: 1; padding: 12px 16px; text-align: center; border-right: 1px solid var(--border); font-size: 11px; }
+.primary-swatch { display: flex; align-items: center; gap: 12px; margin: 20px 0 12px; padding: 12px; background: var(--bg3); border-radius: 40px; }
+.primary-color-box { width: 48px; height: 48px; border-radius: 12px; }
+.mint-result { display: none; background: var(--bg3); border: 1px solid var(--border2); border-radius: 16px; padding: 22px 28px; margin-top: 24px; }
+.mint-result.show { display: block; animation: slideUp 0.4s ease; }
+@keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+.result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; }
+.result-grid > div { background: var(--bg2); border-radius: 12px; padding: 14px; }
+.result-grid label { font-size: 10px; color: var(--muted); display: block; margin-bottom: 4px; }
+.result-grid span { font-size: 14px; font-weight: 700; color: var(--accent); word-break: break-all; }
+.undo-bar { background: rgba(255,107,107,0.1); border: 1px solid rgba(255,107,107,0.3); border-radius: 12px; padding: 12px 20px; margin-top: 16px; display: none; align-items: center; justify-content: space-between; gap: 16px; }
+.undo-bar.show { display: flex; animation: slideUp 0.3s ease; }
+.undo-btn { background: var(--danger); color: #000; border: none; border-radius: 40px; padding: 8px 20px; font-family: var(--font-mono); font-size: 12px; font-weight: 700; cursor: pointer; transition: var(--transition); }
+.undo-btn:hover { transform: scale(1.05); }
+.rarity-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(7,0,15,0.97); visibility: hidden; opacity: 0; transition: opacity 0.3s; }
+.rarity-overlay.show { visibility: visible; opacity: 1; }
+.rarity-reveal-card { text-align: center; transform: scale(0.8); transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rarity-overlay.show .rarity-reveal-card { transform: scale(1); }
+.rarity-swatch-big { width: 220px; height: 220px; border-radius: 24px; margin: 0 auto 24px; position: relative; overflow: hidden; box-shadow: 0 0 60px rgba(157,110,255,0.5); }
+.rarity-shimmer { position: absolute; inset: 0; background: linear-gradient(135deg, transparent 30%, rgba(255,255,255,0.4) 50%, transparent 70%); animation: shimmerSlide 1.5s ease infinite; }
+@keyframes shimmerSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
+.rarity-name-big { font-family: var(--font-display); font-size: 52px; letter-spacing: 4px; margin-bottom: 8px; background: linear-gradient(135deg, #fff, #c084fc, #ff6eb4); -webkit-background-clip: text; background-clip: text; color: transparent; animation: glitter 3s linear infinite; background-size: 200% auto; }
+@keyframes glitter { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+.rarity-label-big { font-size: 18px; font-weight: 700; letter-spacing: 0.15em; }
+.particles-container { position: absolute; inset: 0; pointer-events: none; }
+.particle { position: absolute; border-radius: 50%; animation: particleFly 1.5s ease-out forwards; }
+@keyframes particleFly { 0% { transform: translate(0,0) scale(1); opacity: 1; } 100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; } }
+.reveal-close-btn { background: linear-gradient(135deg, var(--accent), var(--pink)); color: #000; border: none; border-radius: 40px; padding: 14px 36px; font-family: var(--font-mono); font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 28px; transition: var(--transition); }
+.reveal-close-btn:hover { transform: scale(1.05); }
+.tokens-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; }
+.token-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; transition: var(--transition); cursor: pointer; }
+.token-card:hover { border-color: var(--border2); transform: translateY(-6px); box-shadow: var(--shadow-glow); }
+.token-visual { height: 160px; position: relative; overflow: hidden; }
+.token-body { padding: 18px; }
+.token-name { font-family: var(--font-head); font-size: 17px; font-weight: 700; margin-bottom: 6px; background: linear-gradient(135deg, #fff, #c084fc, #ff6eb4); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glitter 3s linear infinite; display: inline-block; }
+.token-lore { font-size: 11px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
+.price-row { display: flex; justify-content: space-between; align-items: center; }
+.price { font-size: 14px; font-weight: 700; color: var(--accent); }
+.interactive-badge { background: rgba(68,255,209,0.2); color: var(--cyan); font-size: 9px; padding: 2px 8px; border-radius: 20px; margin-left: 8px; display: inline-block; }
+.portfolio-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 36px; flex-wrap: wrap; gap: 20px; }
+.portfolio-stats { display: flex; gap: 20px; flex-wrap: wrap; }
+.portfolio-stat-card { background: var(--bg2); border: 1px solid var(--border2); border-radius: 20px; padding: 20px 28px; text-align: center; min-width: 155px; transition: var(--transition); }
+.portfolio-stat-card:hover { border-color: var(--accent); transform: translateY(-3px); }
+.portfolio-stat-label { font-size: 10px; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 10px; }
+.portfolio-stat-value { font-family: var(--font-display); font-size: 30px; color: var(--accent); letter-spacing: 1px; }
+.portfolio-stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.portfolio-filters { display: flex; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; align-items: center; }
+.filter-btn { background: var(--bg2); border: 1px solid var(--border); border-radius: 40px; padding: 8px 18px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); cursor: pointer; transition: var(--transition); }
+.filter-btn.active, .filter-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(157,110,255,0.1); }
+.search-filter-input { background: var(--bg2); border: 1px solid var(--border); border-radius: 40px; padding: 8px 18px; font-family: var(--font-mono); font-size: 11px; color: var(--text); outline: none; transition: var(--transition); }
+.search-filter-input:focus { border-color: var(--accent); }
+.export-btn { background: transparent; border: 1px solid var(--border2); border-radius: 40px; padding: 8px 18px; font-family: var(--font-mono); font-size: 11px; color: var(--text); cursor: pointer; transition: var(--transition); margin-left: auto; }
+.export-btn:hover { border-color: var(--success); color: var(--success); }
+.portfolio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px; }
+.portfolio-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; transition: var(--transition); cursor: pointer; }
+.portfolio-card:hover { border-color: var(--border2); transform: translateY(-5px); box-shadow: var(--shadow-glow); }
+.portfolio-visual { height: 140px; position: relative; overflow: hidden; }
+.portfolio-body { padding: 18px; }
+.portfolio-title { font-family: var(--font-head); font-size: 18px; font-weight: 700; margin-bottom: 8px; background: linear-gradient(135deg, #fff, #c084fc, #ff6eb4); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glitter 3s linear infinite; display: inline-block; }
+.value-row { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0; padding: 10px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); gap: 8px; }
+.value-block { text-align: center; }
+.value-label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 4px; }
+.value-num { font-size: 15px; font-weight: 700; }
+.value-num.up { color: var(--success); }
+.value-num.down { color: var(--danger); }
+.value-num.neutral { color: var(--accent); }
+.profit-badge { display: inline-block; font-size: 11px; padding: 4px 10px; border-radius: 20px; background: rgba(110,255,176,0.15); color: var(--success); font-weight: 700; }
+.profit-badge.loss { background: rgba(255,107,107,0.15); color: var(--danger); }
+.token-type-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 10px; font-weight: 700; background: var(--bg3); margin-bottom: 8px; color: var(--muted); }
+.mint-date { font-size: 10px; color: var(--muted); margin-top: 8px; }
+.blockchain-hash { font-family: monospace; font-size: 9px; background: rgba(0,0,0,0.3); padding: 2px 6px; border-radius: 12px; display: inline-block; margin-top: 6px; word-break: break-all; }
+.lb-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+.lb-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 16px; padding: 16px 24px; margin-bottom: 12px; display: flex; align-items: center; gap: 20px; transition: var(--transition); }
+.lb-card:hover { border-color: var(--border2); transform: translateX(4px); }
+.lb-rank { font-family: var(--font-display); font-size: 28px; letter-spacing: 2px; min-width: 48px; }
+.lb-rank.gold { color: #ffd700; }
+.lb-rank.silver { color: #c0c0c0; }
+.lb-rank.bronze { color: #cd7f32; }
+.lb-swatch { width: 52px; height: 52px; border-radius: 12px; flex-shrink: 0; overflow: hidden; }
+.lb-info { flex: 1; }
+.lb-name { font-family: var(--font-head); font-size: 16px; font-weight: 700; margin-bottom: 4px; background: linear-gradient(135deg, #fff, #c084fc, #ff6eb4); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glitter 3s linear infinite; display: inline-block; }
+.lb-sub { font-size: 11px; color: var(--muted); }
+.lb-value { text-align: right; }
+.lb-value-num { font-family: var(--font-display); font-size: 24px; color: var(--success); letter-spacing: 1px; }
+.token-detail-modal { position: fixed; inset: 0; z-index: 2500; display: flex; align-items: center; justify-content: center; background: rgba(7,0,15,0.96); backdrop-filter: blur(16px); visibility: hidden; opacity: 0; transition: 0.25s; padding: 24px; }
+.token-detail-modal.show { visibility: visible; opacity: 1; }
+.token-detail-card { background: var(--bg2); border: 1px solid var(--border2); border-radius: 28px; max-width: 640px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 36px; animation: popIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes popIn { from { opacity:0; transform: scale(0.88); } to { opacity:1; transform: scale(1); } }
+.detail-visual { height: 220px; border-radius: 18px; overflow: hidden; margin-bottom: 24px; position: relative; }
+.detail-actions { display: flex; gap: 12px; margin-top: 24px; flex-wrap: wrap; }
+.detail-action-btn { flex: 1; background: var(--bg3); border: 1px solid var(--border2); border-radius: 12px; padding: 12px; font-family: var(--font-mono); font-size: 12px; color: var(--text); cursor: pointer; transition: var(--transition); text-align: center; min-width: 100px; }
+.detail-action-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(157,110,255,0.1); }
+.detail-action-btn.sell { border-color: var(--danger); color: var(--danger); }
+.detail-history { margin-top: 24px; }
+.detail-history h4 { font-size: 12px; color: var(--muted); margin-bottom: 14px; letter-spacing: 0.1em; text-transform: uppercase; }
+.price-chart-container { height: 120px; }
+.achievements-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-bottom: 48px; }
+.achievement-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 18px; padding: 20px; transition: var(--transition); position: relative; overflow: hidden; }
+.achievement-card.unlocked { border-color: var(--accent); }
+.achievement-card.unlocked::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(157,110,255,0.07), transparent); }
+.achievement-card.locked { opacity: 0.5; filter: grayscale(0.6); }
+.achievement-icon { font-size: 36px; margin-bottom: 12px; }
+.achievement-name { font-family: var(--font-head); font-size: 15px; font-weight: 700; margin-bottom: 6px; background: linear-gradient(135deg, #fff, #c084fc, #ff6eb4); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glitter 3s linear infinite; display: inline-block; }
+.achievement-desc { font-size: 11px; color: var(--muted); line-height: 1.5; }
+.achievement-unlocked-badge { position: absolute; top: 14px; right: 14px; background: var(--success); color: #000; font-size: 9px; font-weight: 800; padding: 3px 8px; border-radius: 20px; }
+.achievement-progress { margin-top: 10px; background: var(--bg3); border-radius: 4px; height: 4px; overflow: hidden; }
+.achievement-progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 4px; transition: width 0.8s ease; }
+.share-modal { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(7,0,15,0.97); backdrop-filter: blur(16px); visibility: hidden; opacity: 0; transition: 0.25s; }
+.share-modal.show { visibility: visible; opacity: 1; }
+.share-card { background: var(--bg2); border: 1px solid var(--border2); border-radius: 28px; max-width: 520px; width: 90%; padding: 36px; text-align: center; }
+.share-preview { border-radius: 18px; overflow: hidden; margin: 0 auto 24px; max-width: 320px; border: 1px solid var(--border2); }
+.share-preview-visual { height: 180px; }
+.share-preview-info { background: var(--bg3); padding: 16px; }
+.copy-btn { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; border: none; border-radius: 40px; padding: 12px 28px; font-family: var(--font-mono); font-size: 13px; font-weight: 700; cursor: pointer; transition: var(--transition); margin: 6px; }
+.copy-btn:hover { transform: scale(1.05); }
+.account-modal { position: fixed; inset: 0; background: rgba(7,0,15,0.97); backdrop-filter: blur(16px); z-index: 3500; display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: 0; transition: 0.25s; }
+.account-modal.active { visibility: visible; opacity: 1; }
+.account-card { background: var(--bg2); border: 1px solid var(--border2); border-radius: 32px; max-width: 460px; width: 90%; padding: 40px; text-align: center; animation: popIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.account-card h2 { font-family: var(--font-head); font-size: 26px; font-weight: 800; margin-bottom: 8px; background: linear-gradient(135deg, #fff, #c084fc, #ff6eb4); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glitter 3s linear infinite; display: inline-block; }
+.account-input { width: 100%; background: var(--bg3); border: 1px solid var(--border2); border-radius: 40px; padding: 14px 20px; color: var(--text); margin-bottom: 12px; outline: none; font-family: var(--font-mono); font-size: 13px; transition: var(--transition); }
+.account-input:focus { border-color: var(--accent); }
+.account-submit { background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; border-radius: 40px; padding: 14px 28px; color: #000; font-weight: 700; width: 100%; cursor: pointer; font-family: var(--font-mono); font-size: 14px; transition: var(--transition); }
+.account-submit:hover { transform: scale(1.02); box-shadow: 0 8px 24px rgba(157,110,255,0.4); }
+.close-modal-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 10px; border-radius: 40px; margin-top: 14px; width: 100%; cursor: pointer; font-family: var(--font-mono); font-size: 12px; transition: var(--transition); }
+.close-modal-btn:hover { border-color: var(--danger); color: var(--danger); }
+.swap-card { max-width: 520px; margin: 0 auto; background: var(--bg2); padding: 36px; border-radius: 24px; border: 1px solid var(--border); }
+.swap-field { background: var(--bg3); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 16px; }
+.swap-field input { background: transparent; border: none; color: white; font-size: 26px; font-family: var(--font-mono); width: 100%; outline: none; }
+.swap-info { font-size: 11px; color: var(--muted); margin-top: 8px; }
+.swap-rate-display { background: var(--bg3); border-radius: 12px; padding: 14px 20px; margin-bottom: 20px; display: flex; justify-content: space-between; font-size: 12px; }
+.tour-overlay { position: fixed; inset: 0; z-index: 4000; pointer-events: none; visibility: hidden; opacity: 0; transition: 0.3s; }
+.tour-overlay.show { visibility: visible; opacity: 1; }
+.tour-tooltip { position: fixed; background: var(--bg2); border: 1px solid var(--accent); border-radius: 16px; padding: 20px 24px; max-width: 320px; pointer-events: auto; z-index: 4001; box-shadow: 0 0 40px rgba(157,110,255,0.3); animation: popIn 0.3s ease; }
+.tour-tooltip h4 { font-family: var(--font-head); font-size: 16px; font-weight: 700; margin-bottom: 8px; color: var(--accent); background: linear-gradient(135deg, #fff, #c084fc, #ff6eb4); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glitter 3s linear infinite; display: inline-block; }
+.tour-tooltip p { font-size: 12px; color: var(--muted); line-height: 1.6; margin-bottom: 14px; }
+.tour-nav { display: flex; gap: 10px; align-items: center; }
+.tour-btn { background: var(--accent); color: #000; border: none; border-radius: 20px; padding: 8px 18px; font-family: var(--font-mono); font-size: 12px; font-weight: 700; cursor: pointer; transition: var(--transition); }
+.tour-btn.skip { background: transparent; border: 1px solid var(--border2); color: var(--muted); }
+.tour-step { font-size: 11px; color: var(--muted); margin-left: auto; }
+body.light {
+  --bg: #f5f0ff; --bg2: #ece6ff; --bg3: #e2daf8;
+  --border: rgba(120,80,200,0.12); --border2: rgba(130,80,220,0.35);
+  --text: #1a0a2e; --muted: #7a6a9a;
+}
+body.light .grid-bg { background-image: linear-gradient(rgba(130,80,200,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(130,80,200,0.06) 1px, transparent 1px); }
+body.light .scanlines { opacity: 0.1; }
+.section-title { font-family: var(--font-display); font-size: 22px; letter-spacing: 2px; color: var(--muted); }
+.empty-state { text-align: center; padding: 60px 24px; color: var(--muted); font-size: 14px; line-height: 1.8; border: 1px dashed var(--border2); border-radius: 20px; }
+.gen-bar-wrap { background: var(--bg3); border-radius: 40px; height: 4px; overflow: hidden; margin-bottom: 16px; }
+.gen-progress { height: 100%; background: linear-gradient(90deg, var(--accent), var(--pink)); border-radius: 40px; animation: progressAnim 1.2s ease-in-out infinite; }
+@keyframes progressAnim { 0% { width: 0%; margin-left: 0; } 50% { width: 70%; margin-left: 10%; } 100% { width: 0%; margin-left: 100%; } }
+.toast-container { position: fixed; bottom: 28px; right: 28px; z-index: 5000; display: flex; flex-direction: column; gap: 10px; }
+.toast { background: var(--bg2); border: 1px solid var(--border2); border-radius: 14px; padding: 14px 20px; font-size: 13px; display: flex; align-items: center; gap: 12px; animation: toastIn 0.3s cubic-bezier(0.34,1.56,0.64,1); max-width: 320px; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+.toast.success { border-color: var(--success); }
+.toast.error { border-color: var(--danger); }
+@keyframes toastIn { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes toastOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
+@media (max-width: 768px) {
+  .app { padding: 0 16px 80px; }
+  .logo { font-size: 36px; }
+  .gen-controls { grid-template-columns: 1fr; }
+  .portfolio-stats { flex-direction: column; width: 100%; }
+  .portfolio-stat-card { width: 100%; }
+  .tab-btn { padding: 12px 14px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+
+<div class="grid-bg"></div>
+<div class="vignette"></div>
+<div class="scanlines"></div>
+<div class="noise"></div>
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+<div class="toast-container" id="toast-container"></div>
+
+<div class="app">
+  <header>
+    <div>
+      <div class="logo">APT</div>
+      <div class="logo-sub">living in color</div>
+    </div>
+    <div class="header-right">
+      <button class="theme-toggle" id="theme-toggle" title="Toggle theme">🌙</button>
+      <div id="account-button" class="account-btn">
+        <span>🔑</span><span id="account-status-text">Register / Login</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="forge">🎨 Forge</button>
+    <button class="tab-btn" data-tab="portfolio">📊 My Colors</button>
+    <button class="tab-btn" data-tab="leaderboard">🏆 Galaxy Board</button>
+    <button class="tab-btn" data-tab="achievements">🥇 Achievements</button>
+    <button class="tab-btn" data-tab="afra" style="color:#c084fc">💜 AFRA Swap</button>
+  </div>
+
+  <!-- Forge Tab -->
+  <div id="tab-forge" class="tab-panel active">
+    <div id="creator-banner" class="creator-banner" style="display:none">
+      <div><h3 style="font-family:var(--font-head); font-weight:800;">👑 Creator Mode Active</h3><p style="font-size:12px; color:var(--muted); margin-top:4px;">You are the app owner — unlimited free generations!</p></div>
+      <div class="creator-badge-large">✨ CREATOR ACCESS ✨</div>
+    </div>
+
+    <div class="fee-auction">
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px;">⚡ GENERATION FEE</div>
+        <div class="fee-value">$<span id="live-fee">1.75</span></div>
+      </div>
+      <div style="display:flex; gap:20px; align-items:center; flex-wrap:wrap;">
+        <div class="fee-counter"><span id="total-generations">0</span><div style="font-size:10px; color:var(--muted); margin-top:4px;">total colors</div></div>
+        <button id="tour-btn" style="background:transparent; border:1px solid var(--border2); border-radius:40px; padding:10px 18px; color:var(--muted); font-family:var(--font-mono); font-size:11px; cursor:pointer;">📖 Tour</button>
+      </div>
+    </div>
+
+    <div class="generator-panel" id="generator-panel">
+      <div class="promo-section">
+        <div class="promo-input-group">
+          <input type="text" id="promo-code-input" class="promo-input" placeholder="Creator promo: sexypink = FREE mint">
+          <button id="apply-promo-btn" class="apply-promo-btn">Apply</button>
+        </div>
+        <div id="promo-status" class="promo-status" style="margin-top:8px;">✨ Enter "sexypink" for FREE creator mints!</div>
+      </div>
+
+      <div class="gen-controls">
+        <div>
+          <div style="font-size:11px; color:var(--muted); margin-bottom:8px;" id="prompt-label">Describe your vision</div>
+          <input id="prompt-input" class="prompt-input" type="text" placeholder="e.g. 'deep ocean at midnight', 'neon tokyo rain'">
+        </div>
+        <button class="mint-btn" id="mint-btn">
+          <span id="btn-icon">◈</span> GENERATE COLOR · $<span id="current-fee-display">1.75</span>
+        </button>
+      </div>
+
+      <div class="gen-bar-wrap" id="gen-bar" style="display:none"><div class="gen-progress"></div></div>
+      <div id="gen-status" style="font-size:12px; margin-bottom:12px;"></div>
+
+      <div id="gradient-preview-area" style="display:none">
+        <div class="grad-preview-area" id="grad-preview">
+          <canvas id="mint-canvas" class="grad-canvas" width="800" height="200" style="width:100%; height:200px; display:block;"></canvas>
+          <canvas id="ripple-canvas" class="ripple-canvas" width="800" height="200" style="width:100%; height:100%; position:absolute; top:0; left:0; pointer-events:none;"></canvas>
+        </div>
+        <div class="grad-stops-row" id="grad-stops-row"></div>
+        <div id="grad-info" style="margin-top:12px;">
+          <div id="grad-name" style="font-family:var(--font-display); font-size:24px; letter-spacing:2px;"></div>
+          <div id="grad-tagline" style="font-size:11px; color:var(--muted);"></div>
+          <div class="primary-swatch" id="primary-swatch" style="display:none;">
+            <div class="primary-color-box" id="primary-color-box"></div>
+            <div><span style="font-size:11px; color:var(--muted);">Primary Color</span><br><span id="primary-hex"></span></div>
+          </div>
+          <div style="font-size:10px; color:var(--cyan); margin-top:8px;">💧 Move mouse over gradient — it shifts and ripples! The more you play, the more it transforms.</div>
+        </div>
+      </div>
+
+      <div class="mint-result" id="mint-result">
+        <div class="result-grid" id="result-grid"></div>
+        <div style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap;">
+          <button id="share-minted-btn" style="background:transparent; border:1px solid var(--border2); border-radius:40px; padding:9px 20px; color:var(--text); font-family:var(--font-mono); font-size:12px; cursor:pointer;">📤 Share Token</button>
+          <button id="detail-minted-btn" style="background:transparent; border:1px solid var(--border2); border-radius:40px; padding:9px 20px; color:var(--text); font-family:var(--font-mono); font-size:12px; cursor:pointer;">🔍 View Details</button>
+        </div>
+      </div>
+
+      <div class="undo-bar" id="undo-bar">
+        <div>
+          <div style="font-size:12px; font-weight:700;">Last mint can be reversed</div>
+          <div id="undo-timer" style="font-size:10px; color:var(--muted);">30 seconds remaining</div>
+        </div>
+        <button class="undo-btn" id="undo-btn">↩ UNDO MINT</button>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:16px;">
+      <div class="section-title">// RECENT COLORS</div>
+      <div style="display:flex; gap:20px; font-size:13px; flex-wrap:wrap;">
+        <span><strong id="stat-total">0</strong> <span style="color:var(--muted);">total</span></span>
+        <span><strong id="stat-gradient-count">0</strong> <span style="color:var(--muted);">colors</span></span>
+      </div>
+    </div>
+    <div class="tokens-grid" id="tokens-grid"><div class="empty-state">✨ Register as app owner to start minting!<br><span style="font-size:12px;">Use apt_creator / creator123</span></div></div>
+  </div>
+
+  <!-- Portfolio Tab -->
+  <div id="tab-portfolio" class="tab-panel">
+    <div class="portfolio-header">
+      <div class="section-title">// MY COLOR COLLECTION</div>
+      <div class="portfolio-stats" id="portfolio-stats-container">
+        <div class="portfolio-stat-card"><div class="portfolio-stat-label">Total Colors</div><div class="portfolio-stat-value" id="portfolio-total">0</div></div>
+        <div class="portfolio-stat-card"><div class="portfolio-stat-label">Total Mint Value</div><div class="portfolio-stat-value" id="portfolio-total-value">$0.00</div></div>
+        <div class="portfolio-stat-card"><div class="portfolio-stat-label">Current Value</div><div class="portfolio-stat-value" id="portfolio-current-value">$0.00</div></div>
+        <div class="portfolio-stat-card"><div class="portfolio-stat-label">Total P/L</div><div class="portfolio-stat-value" id="portfolio-pl">$0.00</div><div class="portfolio-stat-sub" id="portfolio-pl-percent"></div></div>
+      </div>
+    </div>
+    <div class="portfolio-filters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="gradient">◈ Gradients</button>
+      <button class="filter-btn" data-filter="profitable">📈 Profitable</button>
+      <button class="filter-btn" data-filter="legendary">⚡ Legendary</button>
+      <input type="text" class="search-filter-input" id="search-filter" placeholder="🔍 Search tokens...">
+      <button class="export-btn" id="export-portfolio-btn">⬇ Export CSV</button>
+    </div>
+    <div id="portfolio-grid" class="portfolio-grid"><div class="empty-state">No colors yet. Start minting in APT Forge!</div></div>
+  </div>
+
+  <!-- Leaderboard Tab -->
+  <div id="tab-leaderboard" class="tab-panel">
+    <div class="lb-header">
+      <div class="section-title">// COLOR LEADERBOARD</div>
+      <div style="font-size:11px; color:var(--muted);">Top colors by current value</div>
+    </div>
+    <div id="leaderboard-list"></div>
+    <div style="margin-top:40px;">
+      <div class="section-title" style="margin-bottom:20px;">// PORTFOLIO OVER TIME</div>
+      <div style="background:var(--bg2); border:1px solid var(--border); border-radius:20px; padding:24px; height:300px;">
+        <canvas id="portfolio-chart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Achievements Tab -->
+  <div id="tab-achievements" class="tab-panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:32px; flex-wrap:wrap; gap:16px;">
+      <div class="section-title">// ACHIEVEMENTS</div>
+      <div style="font-size:12px; color:var(--muted);">Unlocked: <strong id="achievements-unlocked-count" style="color:var(--accent);">0</strong> / <span id="achievements-total-count">0</span></div>
+    </div>
+    <div class="achievements-grid" id="achievements-grid"></div>
+  </div>
+
+  <!-- AFRA Tab -->
+  <div id="tab-afra" class="tab-panel">
+    <div style="text-align:center; padding:40px 24px 32px;">
+      <div style="width:80px; height:80px; border-radius:50%; background:linear-gradient(135deg,#c084fc,#ff6eb4); margin:0 auto 18px; display:flex; align-items:center; justify-content:center; font-size:32px; box-shadow:0 0 40px rgba(192,132,252,0.4);">💜</div>
+      <h2 style="font-family:var(--font-head); font-size:28px; font-weight:800; margin-bottom:8px;">AFRA PRIDE Swap</h2>
+      <p style="font-size:13px; color:var(--muted);">Convert USD to AFRA tokens instantly</p>
+    </div>
+    <div class="swap-card">
+      <div class="swap-rate-display">
+        <span>💰 1 USD = 23.81 AFRA <span style="font-size:10px;">(after $1.75 fee)</span></span>
+        <span>⚡ Fee: $1.75 per swap</span>
+      </div>
+      <div class="swap-field">
+        <div style="font-size:10px; color:var(--muted); margin-bottom:8px;">You pay (USD)</div>
+        <input type="number" id="usd-amount" placeholder="0.00" min="0" step="0.01">
+        <div class="swap-info">Min. $1.76 (fee deducted)</div>
+      </div>
+      <div style="text-align:center; padding:8px; color:var(--muted); font-size:18px;">↓</div>
+      <div class="swap-field">
+        <div style="font-size:10px; color:var(--muted); margin-bottom:8px;">You receive (AFRA)</div>
+        <div style="font-size:26px; font-family:var(--font-mono); color:var(--accent2);" id="afra-amount">0.00</div>
+        <div class="swap-info">After fee deduction: (USD - $1.75) × 23.81</div>
+      </div>
+      <div id="paypal-button-container-afra" style="margin-top:24px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modals -->
+<div class="rarity-overlay" id="rarity-overlay"><div class="rarity-reveal-card" id="rarity-reveal-card"><div style="font-size:11px; color:var(--muted); letter-spacing:0.2em; text-transform:uppercase; margin-bottom:16px;">New Color Minted</div><div class="rarity-swatch-big" id="reveal-swatch"><div class="rarity-shimmer"></div><div class="particles-container" id="reveal-particles"></div></div><div class="rarity-name-big" id="reveal-name"></div><div class="rarity-label-big" id="reveal-rarity" style="color:var(--accent);"></div><div style="font-size:12px; color:var(--muted); margin-top:8px;" id="reveal-value"></div><button class="reveal-close-btn" id="reveal-close">Continue →</button></div></div>
+<div class="token-detail-modal" id="token-detail-modal"><div class="token-detail-card" id="token-detail-card"><div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;"><div class="section-title">// COLOR DETAIL</div><button id="close-detail-btn" style="background:transparent; border:1px solid var(--border); color:var(--muted); padding:8px 16px; border-radius:40px; cursor:pointer; font-family:var(--font-mono); font-size:12px;">✕ Close</button></div><div class="detail-visual" id="detail-visual" style="position:relative; overflow:hidden;"><canvas id="detail-canvas" class="grad-canvas" style="width:100%; height:100%; display:block;"></canvas><canvas id="detail-ripple-canvas" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;"></canvas></div><div id="detail-info"></div><div class="detail-history"><h4>// PRICE HISTORY (Simulated)</h4><div class="price-chart-container"><canvas id="detail-chart"></canvas></div></div><div class="detail-actions" id="detail-actions"></div></div></div>
+<div class="share-modal" id="share-modal"><div class="share-card"><div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;"><h3 style="font-family:var(--font-head); font-size:20px; font-weight:800;">📤 Share Color</h3><button id="close-share-btn" style="background:transparent; border:1px solid var(--border); color:var(--muted); padding:8px 16px; border-radius:40px; cursor:pointer; font-family:var(--font-mono); font-size:11px;">✕</button></div><div class="share-preview" id="share-preview-area"></div><div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:4px;"><button id="copy-link-btn" class="copy-btn">📋 Copy Link</button><button id="download-card-btn" class="copy-btn" style="background:linear-gradient(135deg,var(--pink),#ff9a3c);">⬇ Download Card</button></div><div id="share-message" style="font-size:11px; color:var(--muted); margin-top:12px; text-align:center;"></div></div></div>
+<div id="account-modal" class="account-modal"><div class="account-card"><h2>🔐 Creator Access</h2><p style="color:var(--muted); font-size:12px; margin-bottom:20px;">App Owner: apt_creator / creator123</p><div id="login-fields"><input type="text" id="login-username" class="account-input" placeholder="Username" value="apt_creator"><input type="password" id="login-password" class="account-input" placeholder="Password" value="creator123"><button id="login-btn" class="account-submit">Login as App Owner</button></div><div id="register-fields" style="display:none"><input type="text" id="reg-username" class="account-input" placeholder="Username"><input type="password" id="reg-password" class="account-input" placeholder="Password"><input type="text" id="reg-creator-code" class="account-input" placeholder="Creator code (optional: sexypink)"><button id="register-btn" class="account-submit">Create Account</button></div><div id="toggle-auth-mode" style="color:var(--muted); font-size:12px; margin-top:16px; cursor:pointer; text-decoration:underline;">Don't have an account? Register</div><button id="close-account-modal" class="close-modal-btn">Cancel</button><div id="account-message" style="font-size:11px; margin-top:12px;"></div></div></div>
+<div class="tour-overlay" id="tour-overlay"><div class="tour-tooltip" id="tour-tooltip"><h4 id="tour-title"></h4><p id="tour-desc"></p><div class="tour-nav"><button id="tour-skip" class="tour-btn skip">Skip</button><button id="tour-next" class="tour-btn">Next →</button><span class="tour-step" id="tour-step-label"></span></div></div></div>
+
+<script>
+// ============================================================================
+// INTERACTIVE GRADIENT SHIFTER + WATER RIPPLE
+// ============================================================================
+class InteractiveGradient {
+  constructor(canvas, stops) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.stops = stops; // array of {hex, position}
+    this.originalStops = JSON.parse(JSON.stringify(stops));
+    this.width = canvas.width;
+    this.height = canvas.height;
+    this.shift = 0;
+    this.decayRate = 0.02;
+    this.animationId = null;
+    this.setupEvents();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.startAnimation();
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    this.canvas.width = rect.width;
+    this.canvas.height = rect.height;
+    this.width = rect.width;
+    this.height = rect.height;
+    this.draw();
+  }
+
+  setupEvents() {
+    const getRelative = (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      return { x, y };
+    };
+    this.canvas.addEventListener('mousemove', (e) => {
+      const { x, y } = getRelative(e);
+      const intensity = Math.min(0.3, Math.abs(x - 0.5) * 0.8 + Math.abs(y - 0.5) * 0.8);
+      this.shift = Math.min(1.0, this.shift + intensity * 0.15);
+    });
+    this.canvas.addEventListener('click', (e) => {
+      this.shift = Math.min(1.0, this.shift + 0.25);
+    });
+    this.canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const touch = e.touches[0];
+      if (touch) {
+        const rect = this.canvas.getBoundingClientRect();
+        const x = (touch.clientX - rect.left) / rect.width;
+        const y = (touch.clientY - rect.top) / rect.height;
+        const intensity = Math.min(0.3, Math.abs(x - 0.5) * 0.8 + Math.abs(y - 0.5) * 0.8);
+        this.shift = Math.min(1.0, this.shift + intensity * 0.15);
+      }
+    });
+    this.canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.shift = Math.min(1.0, this.shift + 0.2);
+    });
+  }
+
+  shiftColor(hex, amount) {
+    let r = parseInt(hex.slice(1,3), 16);
+    let g = parseInt(hex.slice(3,5), 16);
+    let b = parseInt(hex.slice(5,7), 16);
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h, s, l = (max + min) / 2;
+    if (max === min) {
+      h = s = 0;
+    } else {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      switch (max) {
+        case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+        case g: h = (b - r) / d + 2; break;
+        case b: h = (r - g) / d + 4; break;
+      }
+      h /= 6;
+    }
+    h = (h + amount) % 1.0;
+    let rgb;
+    if (s === 0) {
+      rgb = [l, l, l];
+    } else {
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1/6) return p + (q - p) * 6 * t;
+        if (t < 1/2) return q;
+        if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      rgb = [
+        hue2rgb(p, q, h + 1/3),
+        hue2rgb(p, q, h),
+        hue2rgb(p, q, h - 1/3)
+      ];
+    }
+    const toHex = (x) => {
+      const hex = Math.round(x * 255).toString(16);
+      return hex.length === 1 ? '0' + hex : hex;
+    };
+    return `#${toHex(rgb[0])}${toHex(rgb[1])}${toHex(rgb[2])}`;
+  }
+
+  draw() {
+    if (!this.canvas.isConnected) return;
+    this.ctx.clearRect(0, 0, this.width, this.height);
+    const hueShift = this.shift * 1.2;
+    const offsetFactor = this.shift * 0.2;
+    const shiftedStops = this.originalStops.map((stop, i) => {
+      let newPos = stop.position + (i === 0 ? 0 : (i === 1 ? offsetFactor * 30 : -offsetFactor * 20));
+      newPos = Math.min(100, Math.max(0, newPos));
+      const newColor = this.shiftColor(stop.hex, hueShift);
+      return { hex: newColor, position: newPos };
+    });
+    shiftedStops.sort((a,b) => a.position - b.position);
+    const gradient = this.ctx.createLinearGradient(0, 0, this.width, this.height);
+    shiftedStops.forEach(s => gradient.addColorStop(s.position / 100, s.hex));
+    this.ctx.fillStyle = gradient;
+    this.ctx.fillRect(0, 0, this.width, this.height);
+  }
+
+  updateShift() {
+    if (this.shift > 0) {
+      this.shift = Math.max(0, this.shift - this.decayRate);
+      this.draw();
+    }
+  }
+
+  startAnimation() {
+    const animate = () => {
+      this.updateShift();
+      this.animationId = requestAnimationFrame(animate);
+    };
+    this.animationId = requestAnimationFrame(animate);
+  }
+
+  stop() {
+    if (this.animationId) {
+      cancelAnimationFrame(this.animationId);
+      this.animationId = null;
+    }
+  }
+}
+
+class WaterRipple {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.width = canvas.width;
+    this.height = canvas.height;
+    this.ripples = [];
+    this.animationId = null;
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.start();
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    this.canvas.width = rect.width;
+    this.canvas.height = rect.height;
+    this.width = rect.width;
+    this.height = rect.height;
+  }
+
+  addRipple(x, y, strength = 0.8) {
+    this.ripples.push({
+      x, y,
+      radius: 0,
+      maxRadius: Math.min(this.width, this.height) * 0.3,
+      strength,
+      life: 1.0,
+      speed: 2.5
+    });
+  }
+
+  updateRipples() {
+    for (let i = 0; i < this.ripples.length; i++) {
+      const r = this.ripples[i];
+      r.radius += r.speed;
+      r.life -= 0.02;
+      if (r.radius > r.maxRadius || r.life <= 0) {
+        this.ripples.splice(i, 1);
+        i--;
+      }
+    }
+  }
+
+  draw() {
+    this.ctx.clearRect(0, 0, this.width, this.height);
+    for (const r of this.ripples) {
+      const alpha = r.life * 0.5;
+      const lineWidth = 3 * r.life;
+      this.ctx.beginPath();
+      this.ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+      this.ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      this.ctx.lineWidth = lineWidth;
+      this.ctx.stroke();
+      
+      this.ctx.beginPath();
+      this.ctx.arc(r.x, r.y, r.radius * 0.6, 0, Math.PI * 2);
+      this.ctx.strokeStyle = `rgba(68, 255, 209, ${alpha * 0.8})`;
+      this.ctx.stroke();
+    }
+  }
+
+  animate() {
+    if (!this.canvas.isConnected) return;
+    this.updateRipples();
+    this.draw();
+    this.animationId = requestAnimationFrame(() => this.animate());
+  }
+
+  start() {
+    if (this.animationId) cancelAnimationFrame(this.animationId);
+    this.animate();
+  }
+
+  stop() {
+    if (this.animationId) {
+      cancelAnimationFrame(this.animationId);
+      this.animationId = null;
+    }
+  }
+}
+
+// ============================================================================
+// NFT GENERATOR WITH GALAXY-EXPANDED COLOR POOL
+// ============================================================================
+class UnifiedGradientGenerator {
+  constructor() {
+    // Galaxy-inspired colors
+    this.COLOR_POOL = [
+      '#9d6eff', '#b87cff', '#c084fc', '#ff6eb4', '#6effb0', '#ffb347', '#44ffd1', '#ff6b6b', '#60a5fa', '#f472b6', '#a78bfa', '#34d399', '#fb923c', '#e879f9', '#22d3ee',
+      '#c026d3', '#a21caf', '#7c3aed', '#4338ca', '#312e81', '#1e1a4d', '#4c1d95', '#6d28d9', '#8b5cf6', '#a855f7', '#d946ef', '#f0abfc',
+      '#06b6d4', '#0891b2', '#0e7c6e', '#2dd4bf', '#14b8a6', '#0d9488', '#10b981', '#34d399', '#6ee7b7',
+      '#f59e0b', '#d97706', '#ea580c', '#f97316', '#fb923c', '#fdba74',
+      '#ef4444', '#dc2626', '#b91c1c', '#991b1b', '#7f1a1a', '#be185d', '#db2777', '#ec489a', '#f472b6'
+    ];
+    this.GRAD_NAMES = [
+      'Nebula Heart', 'Andromeda Drift', 'Milky Way Pulse', 'Orion’s Belt', 'Sirius Gleam', 'Vega Prism',
+      'Aurora Flux', 'Digital Mirage', 'APT Prism', 'Ethereal Veil', 'Cosmic Drift', 'Neon Requiem',
+      'Solar Cascade', 'Void Spectrum', 'Plasma Arc', 'Dream Shift', 'Quantum Bloom', 'Stellar Wake',
+      'Chromatic Tide', 'Radiant Echo', 'Galactic Core', 'Supernova Burst', 'Dark Matter Flow', 'Photon Cascade'
+    ];
+    this.RARITIES = [
+      { name:'Common', color:'#9e7a8a', weight:50, minP:0.5, maxP:2 },
+      { name:'Uncommon', color:'#88cc88', weight:30, minP:2, maxP:8 },
+      { name:'Rare', color:'#aaaaff', weight:15, minP:8, maxP:25 },
+      { name:'Legendary', color:'#ffd6ec', weight:5, minP:80, maxP:250 }
+    ];
+  }
+  pickRarity() {
+    const roll = Math.random() * 100;
+    let cum = 0;
+    for (const r of this.RARITIES) {
+      cum += r.weight;
+      if (roll < cum) return r;
+    }
+    return this.RARITIES[0];
+  }
+  generateUniqueHash() {
+    return '0x' + Array.from({length: 40}, () => Math.floor(Math.random()*16).toString(16)).join('');
+  }
+  generateGradient(prompt) {
+    const stops = [
+      { hex: this.COLOR_POOL[Math.floor(Math.random()*this.COLOR_POOL.length)], position: 0 },
+      { hex: this.COLOR_POOL[Math.floor(Math.random()*this.COLOR_POOL.length)], position: 50 },
+      { hex: this.COLOR_POOL[Math.floor(Math.random()*this.COLOR_POOL.length)], position: 100 }
+    ];
+    const rarity = this.pickRarity();
+    const price = (rarity.minP + Math.random() * (rarity.maxP - rarity.minP)).toFixed(2);
+    const name = `${this.GRAD_NAMES[Math.floor(Math.random()*this.GRAD_NAMES.length)]} ${rarity.name}`;
+    const lore = `A ${rarity.name.toLowerCase()} cosmic gradient forged from "${prompt.slice(0,40)}". Colors: ${stops.map(s=>s.hex).join(', ')}.`;
+    const blockchainCode = this.generateUniqueHash();
+    return {
+      type: 'gradient',
+      name,
+      lore,
+      tagline: `"${prompt.slice(0,42)}"`,
+      stops,
+      primaryColor: stops[0].hex,
+      rarity,
+      price,
+      mintValueUSD: parseFloat(price) * 0.8,
+      mintTimestamp: Date.now(),
+      blockchainCode
+    };
+  }
+}
+
+class PortfolioManager {
+  constructor(app) { this.app = app; }
+  calculateCurrentValue(token, daysOverride = null) {
+    const days = daysOverride !== null ? daysOverride : Math.max(0, (Date.now() - token.mintTimestamp) / 86400000);
+    const rm = { Legendary: 2.5, Rare: 1.5, Uncommon: 1.2, Common: 1.0 }[token.rarity?.name] || 1.0;
+    return token.mintValueUSD * rm * Math.min(1 + days * 0.02, 2.5);
+  }
+  getPriceHistory(token) {
+    const days = 14;
+    return Array.from({ length: days }, (_, i) => ({ day: i, value: parseFloat(this.calculateCurrentValue(token, i).toFixed(2)) }));
+  }
+  updatePortfolio() {
+    if (!Array.isArray(this.app.tokens)) this.app.tokens = [];
+    const total = this.app.tokens.length;
+    const mintVal = this.app.tokens.reduce((s, t) => s + t.mintValueUSD, 0);
+    const currVal = this.app.tokens.reduce((s, t) => s + this.calculateCurrentValue(t), 0);
+    const pl = currVal - mintVal;
+    const plPct = mintVal > 0 ? (pl / mintVal) * 100 : 0;
+    document.getElementById('portfolio-total').textContent = total;
+    document.getElementById('portfolio-total-value').textContent = `$${mintVal.toFixed(2)}`;
+    document.getElementById('portfolio-current-value').textContent = `$${currVal.toFixed(2)}`;
+    const plEl = document.getElementById('portfolio-pl');
+    plEl.textContent = `${pl >= 0 ? '+' : ''}$${pl.toFixed(2)}`;
+    plEl.style.color = pl >= 0 ? 'var(--success)' : 'var(--danger)';
+    document.getElementById('portfolio-pl-percent').textContent = `${plPct >= 0 ? '+' : ''}${plPct.toFixed(1)}%`;
+    this.renderPortfolio();
+    this.renderLeaderboard();
+    this.renderPortfolioChart();
+  }
+  renderPortfolio() {
+    if (!Array.isArray(this.app.tokens)) this.app.tokens = [];
+    const container = document.getElementById('portfolio-grid');
+    const search = (document.getElementById('search-filter')?.value || '').toLowerCase();
+    let filtered = this.app.tokens.slice();
+    const filter = this.app.currentFilter;
+    if (filter === 'gradient') filtered = filtered.filter(t => t.type === 'gradient');
+    else if (filter === 'profitable') filtered = filtered.filter(t => this.calculateCurrentValue(t) > t.mintValueUSD);
+    else if (filter === 'legendary') filtered = filtered.filter(t => t.rarity?.name === 'Legendary');
+    if (search) filtered = filtered.filter(t => t.name.toLowerCase().includes(search) || (t.lore || '').toLowerCase().includes(search) || (t.blockchainCode || '').toLowerCase().includes(search));
+    if (filtered.length === 0) { container.innerHTML = '<div class="empty-state">No tokens match your filter.</div>'; return; }
+    container.innerHTML = filtered.slice().reverse().map((token, idx) => {
+      const cv = this.calculateCurrentValue(token), pl = cv - token.mintValueUSD;
+      const plPct = (pl / token.mintValueUSD) * 100, isProfit = pl >= 0;
+      const date = new Date(token.mintTimestamp).toLocaleString();
+      const tokenIndex = this.app.tokens.indexOf(token);
+      return `<div class="portfolio-card" data-token-idx="${tokenIndex}">
+        <div class="portfolio-visual" id="portfolio-visual-${tokenIndex}"><canvas class="grad-canvas" data-token-idx="${tokenIndex}" style="width:100%; height:100%; display:block;"></canvas></div>
+        <div class="portfolio-body">
+          <div class="token-type-badge">◈ Color Gradient <span class="interactive-badge">💧 Interactive</span></div>
+          <div class="portfolio-title">${token.name}</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">${token.lore}</div>
+          <div class="value-row">
+            <div class="value-block"><div class="value-label">Mint</div><div class="value-num neutral">$${token.mintValueUSD.toFixed(2)}</div></div>
+            <div class="value-block"><div class="value-label">Current</div><div class="value-num ${isProfit ? 'up' : 'down'}">$${cv.toFixed(2)}</div></div>
+            <div class="value-block"><div class="${isProfit ? 'profit-badge' : 'profit-badge loss'}">${pl >= 0 ? '+' : ''}${plPct.toFixed(1)}%</div></div>
+          </div>
+          <div class="blockchain-hash">🔗 ${token.blockchainCode.slice(0,16)}...${token.blockchainCode.slice(-8)}</div>
+          <div class="mint-date">📅 ${date}</div>
+        </div>
+      </div>`;
+    }).join('');
+    filtered.slice().reverse().forEach((token) => {
+      const tokenIndex = this.app.tokens.indexOf(token);
+      const canvas = document.querySelector(`#portfolio-visual-${tokenIndex} canvas`);
+      if (canvas && !canvas._interactive) {
+        const interactive = new InteractiveGradient(canvas, token.stops);
+        canvas._interactive = interactive;
+      }
+    });
+  }
+  renderLeaderboard() {
+    if (!Array.isArray(this.app.tokens)) this.app.tokens = [];
+    const sorted = this.app.tokens.slice().sort((a, b) => this.calculateCurrentValue(b) - this.calculateCurrentValue(a)).slice(0, 10);
+    const container = document.getElementById('leaderboard-list');
+    if (!container) return;
+    if (sorted.length === 0) { container.innerHTML = '<div class="empty-state">No colors yet. Start minting!</div>'; return; }
+    const rankColors = ['gold', 'silver', 'bronze'];
+    container.innerHTML = sorted.map((t, i) => {
+      const cv = this.calculateCurrentValue(t);
+      const visual = `background: linear-gradient(135deg, ${t.stops.map(s=>`${s.hex} ${s.position}%`).join(', ')})`;
+      return `<div class="lb-card" data-token-idx="${this.app.tokens.indexOf(t)}">
+        <div class="lb-rank ${rankColors[i] || ''}">${i < 3 ? ['🥇','🥈','🥉'][i] : `#${i+1}`}</div>
+        <div class="lb-swatch" style="${visual}"></div>
+        <div class="lb-info">
+          <div class="lb-name">${t.name} 💧</div>
+          <div class="lb-sub">◈ Gradient · ${t.rarity?.name || 'Common'}</div>
+        </div>
+        <div class="lb-value">
+          <div class="lb-value-num">$${cv.toFixed(2)}</div>
+          <div style="font-size:10px;color:var(--muted);margin-top:4px;">Current Value</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  renderPortfolioChart() {
+    if (!Array.isArray(this.app.tokens) || this.app.tokens.length === 0) return;
+    const ctx = document.getElementById('portfolio-chart');
+    if (!ctx) return;
+    const labels = Array.from({ length: 14 }, (_, i) => `Day ${i + 1}`);
+    const data = labels.map((_, dayIdx) => this.app.tokens.reduce((sum, t) => sum + this.calculateCurrentValue(t, dayIdx), 0));
+    if (this.app.portfolioChart) this.app.portfolioChart.destroy();
+    this.app.portfolioChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels, datasets: [{ label: 'Portfolio Value ($)', data, borderColor: 'rgba(157,110,255,1)', backgroundColor: 'rgba(157,110,255,0.15)', fill: true, tension: 0.4, pointRadius: 3 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(157,110,255,0.08)' }, ticks: { color: '#8a7aaa', font: { family: "'Space Mono'" } } }, y: { grid: { color: 'rgba(157,110,255,0.08)' }, ticks: { color: '#8a7aaa', font: { family: "'Space Mono'" }, callback: v => `$${v.toFixed(0)}` } } } }
+    });
+  }
+  setFilter(filter, btn) {
+    this.app.currentFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    this.renderPortfolio();
+  }
+}
+
+class AchievementManager {
+  constructor(app) { this.app = app; this.definitions = [
+    { id: 'first_mint', icon: '◈', name: 'First Mint', desc: 'Mint your first gradient token', check: () => this.app.tokens.length >= 1, progress: () => Math.min(this.app.tokens.length, 1) },
+    { id: 'five_tokens', icon: '🖐', name: 'Collector', desc: 'Collect 5 tokens', check: () => this.app.tokens.length >= 5, progress: () => Math.min(this.app.tokens.length / 5, 1) },
+    { id: 'ten_tokens', icon: '💎', name: 'Hoarder', desc: 'Collect 10 tokens', check: () => this.app.tokens.length >= 10, progress: () => Math.min(this.app.tokens.length / 10, 1) },
+    { id: 'legendary', icon: '⚡', name: 'Legendary Hunter', desc: 'Mint a Legendary token', check: () => this.app.tokens.some(t => t.rarity?.name === 'Legendary'), progress: () => this.app.tokens.some(t => t.rarity?.name === 'Legendary') ? 1 : 0 },
+    { id: 'hundred_apt', icon: '💰', name: '100 APT Portfolio', desc: 'Reach $100 portfolio value', check: () => this.app.tokens.reduce((s, t) => s + this.app.portfolioManager.calculateCurrentValue(t), 0) >= 100, progress: () => Math.min(this.app.tokens.reduce((s, t) => s + this.app.portfolioManager.calculateCurrentValue(t), 0) / 100, 1) },
+    { id: 'free_mint', icon: '🎁', name: 'Promo Hustle', desc: 'Use the creator promo code', check: () => localStorage.getItem('apt_used_promo') === '1', progress: () => localStorage.getItem('apt_used_promo') === '1' ? 1 : 0 },
+    { id: 'owner', icon: '👑', name: 'App Owner', desc: 'Login as the app creator', check: () => this.app.isCreatorOwner, progress: () => this.app.isCreatorOwner ? 1 : 0 },
+  ]; }
+  updateAchievements() {
+    const grid = document.getElementById('achievements-grid');
+    if (!grid) return;
+    let unlocked = 0;
+    grid.innerHTML = this.definitions.map(a => {
+      const done = a.check();
+      if (done) unlocked++;
+      const prog = a.progress();
+      return `<div class="achievement-card ${done ? 'unlocked' : 'locked'}">
+        ${done ? '<div class="achievement-unlocked-badge">UNLOCKED</div>' : ''}
+        <div class="achievement-icon">${a.icon}</div>
+        <div class="achievement-name">${a.name}</div>
+        <div class="achievement-desc">${a.desc}</div>
+        <div class="achievement-progress" style="margin-top:12px;"><div class="achievement-progress-fill" style="width:${(prog*100).toFixed(0)}%"></div></div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px;">${(prog*100).toFixed(0)}%</div>
+      </div>`;
+    }).join('');
+    document.getElementById('achievements-unlocked-count').textContent = unlocked;
+    document.getElementById('achievements-total-count').textContent = this.definitions.length;
+  }
+}
+
+class UIManager {
+  constructor(app) { this.app = app; }
+  showToast(msg, type = 'info') {
+    const tc = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    const icons = { success: '✓', error: '✗', info: 'ℹ' };
+    toast.innerHTML = `<span style="color:var(--${type === 'success' ? 'success' : type === 'error' ? 'danger' : 'accent'})">${icons[type]}</span><span>${msg}</span>`;
+    tc.appendChild(toast);
+    setTimeout(() => { toast.style.animation = 'toastOut 0.3s ease forwards'; setTimeout(() => toast.remove(), 300); }, 3500);
+  }
+  updateAccountUI() {
+    const statusText = document.getElementById('account-status-text');
+    const banner = document.getElementById('creator-banner');
+    if (this.app.isLoggedIn && this.app.isCreatorOwner) {
+      statusText.innerHTML = `👑 ${this.app.currentUsername}`;
+      document.getElementById('account-button').classList.add('creator');
+      banner.style.display = 'flex';
+      this.app.isCreatorMode = true;
+      this.app.updateFeeDisplay();
+      const btn = document.getElementById('mint-btn');
+      btn.classList.add('creator-mode');
+      if (!document.getElementById('creator-badge')) {
+        const b = document.createElement('span');
+        b.id='creator-badge'; b.className='creator-badge'; b.textContent='👑 FREE';
+        btn.appendChild(b);
+      }
+      document.getElementById('promo-status').innerHTML = '👑 OWNER MODE — Unlimited free generations!';
+      document.getElementById('promo-status').className = 'promo-status creator';
+    } else {
+      statusText.innerHTML = '🔑 Register / Login';
+      document.getElementById('account-button').classList.remove('creator');
+      banner.style.display = 'none';
+      this.app.isCreatorMode = false;
+      this.app.updateFeeDisplay();
+    }
+  }
+  updateCollectionStats() {
+    if (!Array.isArray(this.app.tokens)) this.app.tokens = [];
+    document.getElementById('stat-total').textContent = this.app.tokens.length;
+    document.getElementById('stat-gradient-count').textContent = this.app.tokens.filter(t=>t.type==='gradient').length;
+  }
+  renderCollection() {
+    if (!Array.isArray(this.app.tokens)) this.app.tokens = [];
+    const container = document.getElementById('tokens-grid');
+    if (this.app.tokens.length === 0) { container.innerHTML = '<div class="empty-state">✨ No colors yet. Start creating!</div>'; return; }
+    container.innerHTML = this.app.tokens.slice().reverse().slice(0, 8).map((t, idx) => {
+      const tokenIdx = this.app.tokens.indexOf(t);
+      return `<div class="token-card" data-token-idx="${tokenIdx}">
+        <div class="token-visual" id="token-visual-${tokenIdx}"><canvas class="grad-canvas" data-token-idx="${tokenIdx}" style="width:100%; height:100%; display:block;"></canvas></div>
+        <div class="token-body">
+          <div class="token-name">${t.name} <span class="interactive-badge">💧 Interactive</span></div>
+          <div class="token-lore">${t.lore}</div>
+          <div class="blockchain-hash" style="margin-bottom:6px;">🔗 ${t.blockchainCode.slice(0,12)}...</div>
+          <div class="price-row"><div class="price">$${t.price} APT</div><button class="share-token-btn" data-token-idx="${tokenIdx}" style="background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:12px;">📤</button></div>
+        </div>
+      </div>`;
+    }).join('');
+    this.app.tokens.slice().reverse().slice(0, 8).forEach(t => {
+      const tokenIdx = this.app.tokens.indexOf(t);
+      const canvas = document.querySelector(`#token-visual-${tokenIdx} canvas`);
+      if (canvas && !canvas._interactive) {
+        const interactive = new InteractiveGradient(canvas, t.stops);
+        canvas._interactive = interactive;
+      }
+    });
+  }
+  showRarityReveal(token) {
+    const overlay = document.getElementById('rarity-overlay');
+    const swatch = document.getElementById('reveal-swatch');
+    swatch.style.background = `linear-gradient(135deg, ${token.stops.map(s=>`${s.hex} ${s.position}%`).join(', ')})`;
+    document.getElementById('reveal-name').textContent = token.name;
+    document.getElementById('reveal-rarity').textContent = `✦ ${token.rarity?.name} GRADIENT ✦`;
+    document.getElementById('reveal-rarity').style.color = token.rarity?.color || 'var(--accent2)';
+    document.getElementById('reveal-value').textContent = `Mint Value: $${token.mintValueUSD.toFixed(2)} · Code: ${token.blockchainCode.slice(0,12)}...`;
+    const pc = document.getElementById('reveal-particles');
+    pc.innerHTML = '';
+    for (let i = 0; i < 24; i++) {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      const colors = ['#9d6eff','#c084fc','#ff6eb4','#44ffd1','#ffb347','#6effb0'];
+      p.style.cssText = `width:${4 + Math.random()*8}px;height:${4 + Math.random()*8}px;left:${20+Math.random()*60}%;top:${20+Math.random()*60}%;background:${colors[Math.floor(Math.random()*colors.length)]};--tx:${(Math.random()-0.5)*200}px;--ty:${(Math.random()-0.5)*200}px;animation-delay:${Math.random()*0.5}s;`;
+      pc.appendChild(p);
+    }
+    overlay.classList.add('show');
+  }
+  closeReveal() { document.getElementById('rarity-overlay').classList.remove('show'); }
+  openTokenDetail(token) {
+    if (!token) return;
+    const modal = document.getElementById('token-detail-modal');
+    const cv = this.app.portfolioManager.calculateCurrentValue(token);
+    const pl = cv - token.mintValueUSD;
+    const isProfit = pl >= 0;
+    const detailCanvas = document.getElementById('detail-canvas');
+    if (this.app.detailInteractive) this.app.detailInteractive.stop();
+    this.app.detailInteractive = new InteractiveGradient(detailCanvas, token.stops);
+    const rippleCanvas = document.getElementById('detail-ripple-canvas');
+    if (this.app.detailRipple) this.app.detailRipple.stop();
+    this.app.detailRipple = new WaterRipple(rippleCanvas);
+    document.getElementById('detail-info').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px;">
+        <div style="background:var(--bg3);border-radius:12px;padding:14px;"><div style="font-size:10px;color:var(--muted);margin-bottom:4px;">TYPE</div><div style="font-weight:700;">◈ Color Gradient</div></div>
+        <div style="background:var(--bg3);border-radius:12px;padding:14px;"><div style="font-size:10px;color:var(--muted);margin-bottom:4px;">RARITY</div><div style="font-weight:700;color:${token.rarity?.color || 'var(--accent)'};">${token.rarity?.name || 'Common'}</div></div>
+        <div style="background:var(--bg3);border-radius:12px;padding:14px;"><div style="font-size:10px;color:var(--muted);margin-bottom:4px;">MINT VALUE</div><div style="font-weight:700;">$${token.mintValueUSD.toFixed(2)}</div></div>
+        <div style="background:var(--bg3);border-radius:12px;padding:14px;"><div style="font-size:10px;color:var(--muted);margin-bottom:4px;">CURRENT</div><div style="font-weight:700;color:${isProfit ? 'var(--success)' : 'var(--danger)'};">$${cv.toFixed(2)}</div></div>
+      </div>
+      <div style="background:var(--bg3);border-radius:12px;padding:14px;font-size:12px;color:var(--muted);">${token.lore || ''}</div>
+      <div style="background:var(--bg3);border-radius:12px;padding:14px;margin-top:12px;font-size:11px;font-family:monospace;"><strong>Blockchain Code</strong><br>${token.blockchainCode}</div>
+      <div style="margin-top:8px; font-size:10px; color:var(--cyan);">💧 Move mouse over the gradient — it shifts and ripples! The more you play, the more it transforms.</div>`;
+    document.getElementById('detail-actions').innerHTML = `
+      <button class="detail-action-btn share-detail-btn">📤 Share</button>
+      <button class="detail-action-btn copy-detail-btn">📋 Copy CSS</button>
+      <button class="detail-action-btn sell-detail-btn sell">💸 Sell Token</button>`;
+    this.app.currentDetailToken = token;
+    const history = this.app.portfolioManager.getPriceHistory(token);
+    setTimeout(() => {
+      const ctx = document.getElementById('detail-chart');
+      if (!ctx) return;
+      if (this.app.detailChart) this.app.detailChart.destroy();
+      this.app.detailChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: history.map(h => `D${h.day + 1}`), datasets: [{ data: history.map(h => h.value), borderColor: isProfit ? 'rgba(110,255,176,1)' : 'rgba(255,107,107,1)', backgroundColor: isProfit ? 'rgba(110,255,176,0.1)' : 'rgba(255,107,107,0.1)', fill: true, tension: 0.4, pointRadius: 2 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(157,110,255,0.06)' }, ticks: { color: '#8a7aaa', font: { size: 9 } } }, y: { grid: { color: 'rgba(157,110,255,0.06)' }, ticks: { color: '#8a7aaa', font: { size: 9 }, callback: v => `$${v}` } } } }
+      });
+    }, 100);
+    modal.classList.add('show');
+  }
+  closeTokenDetail() {
+    if (this.app.detailInteractive) this.app.detailInteractive.stop();
+    if (this.app.detailRipple) this.app.detailRipple.stop();
+    document.getElementById('token-detail-modal').classList.remove('show');
+  }
+  openShareModal(token) {
+    if (!token) return;
+    this.app.currentShareToken = token;
+    const visual = `<div class="share-preview-visual" style="background: linear-gradient(135deg, ${token.stops.map(s=>`${s.hex} ${s.position}%`).join(', ')})"></div>`;
+    document.getElementById('share-preview-area').innerHTML = `${visual}<div class="share-preview-info"><div style="font-family:var(--font-head);font-weight:700;font-size:16px;margin-bottom:4px;">${token.name} 💧</div><div style="font-size:11px;color:var(--muted);">${token.rarity?.name} · $${this.app.portfolioManager.calculateCurrentValue(token).toFixed(2)}</div><div class="blockchain-hash" style="margin-top:6px;">${token.blockchainCode.slice(0,16)}...</div></div>`;
+    document.getElementById('share-modal').classList.add('show');
+  }
+  closeShareModal() { document.getElementById('share-modal').classList.remove('show'); }
+  copyShareLink() {
+    const token = this.app.currentShareToken;
+    if (!token) return;
+    const link = `https://aptforge.app/token?name=${encodeURIComponent(token.name)}&code=${token.blockchainCode}&value=${this.app.portfolioManager.calculateCurrentValue(token).toFixed(2)}`;
+    navigator.clipboard?.writeText(link);
+    document.getElementById('share-message').textContent = '✓ Link copied to clipboard!';
+    this.showToast('Share link copied!', 'success');
+  }
+  copyCSS(token) {
+    if (!token) return;
+    const css = `linear-gradient(135deg, ${token.stops.map(s=>`${s.hex} ${s.position}%`).join(', ')})`;
+    navigator.clipboard?.writeText(css);
+    this.showToast('CSS gradient copied!', 'success');
+  }
+  sellToken(token) {
+    if (!token) return;
+    const cv = this.app.portfolioManager.calculateCurrentValue(token);
+    if (confirm(`Sell "${token.name}" for $${cv.toFixed(2)}?`)) {
+      this.app.tokens = this.app.tokens.filter(t => t !== token);
+      this.app.saveTokens();
+      this.closeTokenDetail();
+      this.showToast(`Token sold for $${cv.toFixed(2)}! 💰`, 'success');
+    }
+  }
+  startUndoWindow() {
+    clearTimeout(this.app.undoTimeout);
+    clearInterval(this.app.undoTimerInterval);
+    document.getElementById('undo-bar').classList.add('show');
+    let secs = 30;
+    document.getElementById('undo-timer').textContent = `${secs} seconds remaining`;
+    this.app.undoTimerInterval = setInterval(() => {
+      secs--;
+      document.getElementById('undo-timer').textContent = `${secs} seconds remaining`;
+      if (secs <= 0) {
+        clearInterval(this.app.undoTimerInterval);
+        document.getElementById('undo-bar').classList.remove('show');
+      }
+    }, 1000);
+    this.app.undoTimeout = setTimeout(() => {
+      document.getElementById('undo-bar').classList.remove('show');
+      clearInterval(this.app.undoTimerInterval);
+    }, 30000);
+  }
+  undoLastMint() {
+    if (!Array.isArray(this.app.tokens) || this.app.tokens.length === 0) return;
+    const removed = this.app.tokens.pop();
+    clearTimeout(this.app.undoTimeout);
+    clearInterval(this.app.undoTimerInterval);
+    document.getElementById('undo-bar').classList.remove('show');
+    document.getElementById('mint-result').classList.remove('show');
+    document.getElementById('gradient-preview-area').style.display = 'none';
+    this.app.saveTokens();
+    this.showToast(`"${removed.name}" unminted!`, 'success');
+  }
+  switchTab(tabId) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+    if (btn) btn.classList.add('active');
+    document.getElementById(`tab-${tabId}`).classList.add('active');
+    if (tabId === 'portfolio' || tabId === 'leaderboard') this.app.portfolioManager.updatePortfolio();
+    if (tabId === 'achievements') this.app.achievementManager.updateAchievements();
+  }
+  startTour() { this.showToast('Tour started! (placeholder)', 'info'); }
+}
+
+class APTForgeApp {
+  constructor() {
+    this.isLoggedIn = false; this.isCreatorOwner = false; this.currentUsername = "";
+    this.totalGenerations = 0; this.isCreatorMode = false;
+    this.tokens = [];
+    this.pendingPrompt = null; this.currentMintedToken = null;
+    this.undoTimerInterval = null; this.portfolioChart = null; this.detailChart = null;
+    this.currentFilter = 'all'; this.isLightMode = false; this.currentDetailToken = null;
+    this.currentShareToken = null; this.undoTimeout = null;
+    this.gradientGenerator = new UnifiedGradientGenerator();
+    this.portfolioManager = new PortfolioManager(this);
+    this.achievementManager = new AchievementManager(this);
+    this.uiManager = new UIManager(this);
+    this.mintInteractive = null;
+    this.mintRipple = null;
+    this.detailInteractive = null;
+    this.detailRipple = null;
+  }
+  init() {
+    this.loadSession();
+    this.updateFeeDisplay();
+    this.initAfraPayPal();
+    this.setupEventListeners();
+    this.startCursorAnimation();
+    this.achievementManager.updateAchievements();
+    if (!localStorage.getItem('apt_toured')) setTimeout(() => this.uiManager.startTour(), 1200);
+  }
+  loadSession() {
+    const theme = localStorage.getItem('apt_theme');
+    if (theme === 'light') { this.isLightMode = true; document.body.classList.add('light'); document.getElementById('theme-toggle').textContent = '☀️'; }
+    const saved = localStorage.getItem('apt_forge_session');
+    if (saved) {
+      try {
+        const s = JSON.parse(saved);
+        if (s.username === 'apt_creator') {
+          this.isLoggedIn = true; this.isCreatorOwner = true; this.currentUsername = s.username;
+          this.uiManager.updateAccountUI();
+        }
+        const savedTokens = localStorage.getItem('apt_tokens');
+        if (savedTokens) {
+          const parsed = JSON.parse(savedTokens);
+          this.tokens = Array.isArray(parsed) ? parsed : [];
+        } else {
+          this.tokens = [];
+        }
+        if (!Array.isArray(this.tokens)) this.tokens = [];
+        this.uiManager.updateCollectionStats();
+        this.uiManager.renderCollection();
+        this.portfolioManager.updatePortfolio();
+        this.achievementManager.updateAchievements();
+      } catch(e) { this.tokens = []; }
+    } else { this.tokens = []; }
+  }
+  saveTokens() {
+    localStorage.setItem('apt_tokens', JSON.stringify(this.tokens));
+    this.uiManager.updateCollectionStats();
+    this.uiManager.renderCollection();
+    this.portfolioManager.updatePortfolio();
+    this.achievementManager.updateAchievements();
+  }
+  updateFeeDisplay() {
+    const fee = this.getCurrentFee();
+    document.getElementById('live-fee').textContent = fee.toFixed(2);
+    document.getElementById('current-fee-display').textContent = (this.isCreatorOwner || this.isCreatorMode) ? 'FREE' : fee.toFixed(2);
+    document.getElementById('total-generations').textContent = this.totalGenerations;
+  }
+  getCurrentFee() { return (this.isCreatorOwner || this.isCreatorMode) ? 0 : 1.75 + (this.totalGenerations * 1.75); }
+  applyPromoCode() {
+    const input = document.getElementById('promo-code-input').value.trim().toLowerCase();
+    if (this.isCreatorOwner) { this.uiManager.showToast('Owner mode already active!', 'info'); return; }
+    if (input === 'sexypink') {
+      this.isCreatorMode = true;
+      localStorage.setItem('apt_used_promo', '1');
+      document.getElementById('promo-status').innerHTML = '✨ CREATOR PROMO ACTIVATED! Free mints unlocked!';
+      document.getElementById('promo-status').className = 'promo-status creator';
+      document.getElementById('mint-btn').classList.add('creator-mode');
+      this.updateFeeDisplay();
+      this.uiManager.showToast('🎁 Creator promo applied!', 'success');
+    } else {
+      document.getElementById('promo-status').textContent = '✗ Invalid code. Try "sexypink"';
+      this.uiManager.showToast('Invalid promo code', 'error');
+    }
+  }
+  requestGeneration() {
+    if (!this.isLoggedIn) {
+      this.uiManager.showToast('Please login first!', 'error');
+      document.getElementById('account-modal').classList.add('active');
+      return;
+    }
+    const prompt = document.getElementById('prompt-input').value.trim();
+    if (!prompt) { this.uiManager.showToast('Describe your vision first!', 'error'); return; }
+    this.pendingPrompt = prompt;
+    if (this.isCreatorOwner || this.isCreatorMode) this.executeGeneration();
+    else this.openPaymentModal(this.getCurrentFee(), () => this.executeGeneration());
+  }
+  executeGeneration() {
+    const prompt = this.pendingPrompt;
+    const isFree = this.isCreatorOwner || this.isCreatorMode;
+    const btn = document.getElementById('mint-btn');
+    const bar = document.getElementById('gen-bar');
+    const status = document.getElementById('gen-status');
+    btn.disabled = true;
+    bar.style.display = 'block';
+    status.innerHTML = '<span style="color:var(--muted);font-size:12px;">◈ APT AI forging your living color...</span>';
+    document.getElementById('mint-result').classList.remove('show');
+    document.getElementById('undo-bar').classList.remove('show');
+    document.getElementById('gradient-preview-area').style.display = 'none';
+    setTimeout(() => {
+      try {
+        const tokenData = this.gradientGenerator.generateGradient(prompt);
+        this.tokens.push(tokenData);
+        this.currentMintedToken = tokenData;
+        document.getElementById('gradient-preview-area').style.display = 'block';
+        const canvas = document.getElementById('mint-canvas');
+        if (this.mintInteractive) this.mintInteractive.stop();
+        this.mintInteractive = new InteractiveGradient(canvas, tokenData.stops);
+        const rippleCanvas = document.getElementById('ripple-canvas');
+        if (this.mintRipple) this.mintRipple.stop();
+        this.mintRipple = new WaterRipple(rippleCanvas);
+        document.getElementById('grad-stops-row').innerHTML = tokenData.stops.map(s => `<div class="grad-stop-cell"><div style="width:24px;height:24px;border-radius:50%;background:${s.hex};margin:0 auto 6px;"></div><div>${s.hex}</div></div>`).join('');
+        document.getElementById('grad-preview').classList.add('show');
+        document.getElementById('grad-name').textContent = tokenData.name;
+        document.getElementById('grad-tagline').textContent = tokenData.tagline;
+        const primaryDiv = document.getElementById('primary-swatch');
+        primaryDiv.style.display = 'flex';
+        document.getElementById('primary-color-box').style.background = tokenData.primaryColor;
+        document.getElementById('primary-hex').textContent = tokenData.primaryColor;
+        document.getElementById('result-grid').innerHTML = `
+          <div><label>Token Name</label><span>${tokenData.name} 💧</span></div>
+          <div><label>Rarity</label><span style="color:${tokenData.rarity.color};">${tokenData.rarity.name}</span></div>
+          <div><label>Mint Value</label><span>$${tokenData.mintValueUSD.toFixed(2)}</span></div>
+          <div><label>Blockchain Code</label><span style="font-size:11px;">${tokenData.blockchainCode.slice(0,20)}...</span></div>`;
+        status.innerHTML = `<span style="color:var(--success);">✓ Living color forged! ${isFree ? '✨ FREE' : ''}</span>`;
+        document.getElementById('mint-result').classList.add('show');
+        if (!isFree) this.totalGenerations++;
+        this.updateFeeDisplay();
+        this.saveTokens();
+        this.uiManager.startUndoWindow();
+        setTimeout(() => this.uiManager.showRarityReveal(tokenData), 400);
+        const newAchievements = this.achievementManager.definitions.filter(a => a.check() && !localStorage.getItem(`apt_ach_${a.id}`));
+        newAchievements.forEach(a => { localStorage.setItem(`apt_ach_${a.id}`, '1'); setTimeout(() => this.uiManager.showToast(`🏆 Achievement unlocked: ${a.name}!`, 'success'), 2000); });
+      } catch(e) { status.innerHTML = `<span style="color:var(--danger);">Error: ${e.message}</span>`; }
+      finally { btn.disabled = false; bar.style.display = 'none'; this.pendingPrompt = null; }
+    }, 900);
+  }
+  openPaymentModal(amount, onSuccess) {
+    const div = document.createElement('div');
+    div.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.97);display:flex;align-items:center;justify-content:center;z-index:5000;backdrop-filter:blur(16px);';
+    div.innerHTML = `<div style="background:var(--bg2);padding:40px;border-radius:28px;text-align:center;border:1px solid var(--border2);max-width:400px;width:90%;"><div style="font-family:var(--font-display);font-size:32px;letter-spacing:2px;margin-bottom:8px;">APT</div><div style="font-size:12px;color:var(--muted);margin-bottom:24px;">Generation Fee</div><div style="font-family:var(--font-display);font-size:52px;color:var(--accent);margin-bottom:24px;">$${amount.toFixed(2)}</div><div id="temp-paypal-container"></div><button id="cancel-payment" style="margin-top:16px;background:transparent;border:1px solid var(--border);color:var(--muted);padding:10px 24px;border-radius:40px;cursor:pointer;font-family:var(--font-mono);font-size:12px;width:100%;">Cancel</button></div>`;
+    document.body.appendChild(div);
+    document.getElementById('cancel-payment').onclick = () => div.remove();
+    if (typeof paypal !== 'undefined') {
+      paypal.Buttons({
+        createOrder: (data, actions) => actions.order.create({ purchase_units: [{ amount: { value: amount.toFixed(2), currency_code: 'USD' } }] }),
+        onApprove: (data, actions) => actions.order.capture().then(() => { div.remove(); onSuccess?.(); }),
+        onError: () => { this.uiManager.showToast('Payment error', 'error'); div.remove(); }
+      }).render('#temp-paypal-container');
+    } else { setTimeout(() => this.openPaymentModal(amount, onSuccess), 300); }
+  }
+  initAfraPayPal() {
+    const updateSwap = () => {
+      const usdInput = document.getElementById('usd-amount');
+      if (!usdInput) return;
+      let usd = parseFloat(usdInput.value);
+      if (isNaN(usd)) usd = 0;
+      const fee = 1.75;
+      const rate = 23.80952;
+      const afterFee = Math.max(0, usd - fee);
+      const afraAmount = afterFee * rate;
+      document.getElementById('afra-amount').textContent = afraAmount.toFixed(2);
+      if (usd > 0 && usd < 1.76) {
+        if (!document.getElementById('min-warning')) {
+          const warn = document.createElement('div');
+          warn.id = 'min-warning';
+          warn.className = 'swap-info';
+          warn.style.color = 'var(--warning)';
+          warn.innerText = '⚠️ Minimum $1.76 required to cover the fee';
+          usdInput.parentNode.appendChild(warn);
+        }
+      } else {
+        const existing = document.getElementById('min-warning');
+        if (existing) existing.remove();
+      }
+    };
+    const usdInput = document.getElementById('usd-amount');
+    if (usdInput) usdInput.addEventListener('input', updateSwap);
+    updateSwap();
+    if (typeof paypal !== 'undefined' && document.getElementById('paypal-button-container-afra')) {
+      paypal.Buttons({
+        style: { layout: 'vertical', color: 'black', label: 'pay' },
+        createOrder: (data, actions) => {
+          const usd = parseFloat(document.getElementById('usd-amount').value);
+          if (isNaN(usd) || usd < 1.76) {
+            this.uiManager.showToast('❌ Minimum amount is $1.76 (covers swap fee)', 'error');
+            return Promise.reject();
+          }
+          return actions.order.create({
+            purchase_units: [{ amount: { value: usd.toFixed(2), currency_code: 'USD' } }]
+          });
+        },
+        onApprove: (data, actions) => actions.order.capture().then(() => {
+          const usd = parseFloat(document.getElementById('usd-amount').value);
+          const fee = 1.75;
+          const rate = 23.80952;
+          const afraReceived = Math.max(0, usd - fee) * rate;
+          this.uiManager.showToast(`💜 Swap complete! Received ${afraReceived.toFixed(2)} AFRA tokens.`, 'success');
+          document.getElementById('usd-amount').value = '';
+          updateSwap();
+        }),
+        onError: (err) => { console.error(err); this.uiManager.showToast('PayPal transaction failed', 'error'); }
+      }).render('#paypal-button-container-afra');
+    } else { setTimeout(() => this.initAfraPayPal(), 300); }
+  }
+  setupEventListeners() {
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => { const tab = btn.getAttribute('data-tab'); if (tab) this.uiManager.switchTab(tab); }));
+    document.getElementById('theme-toggle').addEventListener('click', () => { this.isLightMode = !this.isLightMode; document.body.classList.toggle('light', this.isLightMode); document.getElementById('theme-toggle').textContent = this.isLightMode ? '☀️' : '🌙'; localStorage.setItem('apt_theme', this.isLightMode ? 'light' : 'dark'); this.uiManager.showToast(this.isLightMode ? '☀️ Light mode' : '🌙 Dark mode', 'success'); });
+    document.getElementById('account-button').addEventListener('click', () => document.getElementById('account-modal').classList.add('active'));
+    document.getElementById('close-account-modal').addEventListener('click', () => document.getElementById('account-modal').classList.remove('active'));
+    document.getElementById('toggle-auth-mode').addEventListener('click', () => { const isLogin = document.getElementById('login-fields').style.display !== 'none'; document.getElementById('login-fields').style.display = isLogin ? 'none' : 'block'; document.getElementById('register-fields').style.display = isLogin ? 'block' : 'none'; document.getElementById('toggle-auth-mode').textContent = isLogin ? "Back to Login" : "Don't have an account? Register"; });
+    document.getElementById('login-btn').addEventListener('click', () => { const u = document.getElementById('login-username').value.trim(); const p = document.getElementById('login-password').value; if (u === 'apt_creator' && p === 'creator123') { this.isLoggedIn = true; this.isCreatorOwner = true; this.currentUsername = u; localStorage.setItem('apt_forge_session', JSON.stringify({ username: u, isOwner: true })); this.uiManager.updateAccountUI(); document.getElementById('account-modal').classList.remove('active'); this.uiManager.showToast('Welcome back, Creator! 👑', 'success'); } else { document.getElementById('account-message').innerHTML = '<span style="color:var(--danger);">✗ Invalid. Use: apt_creator / creator123</span>'; } });
+    document.getElementById('register-btn').addEventListener('click', () => { const u = document.getElementById('reg-username').value.trim(); const p = document.getElementById('reg-password').value; const code = document.getElementById('reg-creator-code').value.trim(); if (!u || !p) { document.getElementById('account-message').innerHTML = '<span style="color:var(--danger);">✗ Enter username and password</span>'; return; } const isOwner = code === 'sexypink'; if (isOwner) { localStorage.setItem('apt_used_promo', '1'); this.uiManager.showToast('Creator promo applied! Free mints unlocked! 🎁', 'success'); } this.isLoggedIn = true; this.isCreatorOwner = isOwner; this.currentUsername = u; localStorage.setItem('apt_forge_session', JSON.stringify({ username: u, isOwner })); this.uiManager.updateAccountUI(); document.getElementById('account-modal').classList.remove('active'); this.uiManager.showToast(isOwner ? '✓ Creator account created! 👑' : '✓ Account created!', 'success'); });
+    document.getElementById('apply-promo-btn').addEventListener('click', () => this.applyPromoCode());
+    document.getElementById('mint-btn').addEventListener('click', () => this.requestGeneration());
+    document.getElementById('prompt-input').addEventListener('keydown', e => { if (e.key === 'Enter') this.requestGeneration(); });
+    document.getElementById('undo-btn').addEventListener('click', () => this.uiManager.undoLastMint());
+    document.getElementById('share-minted-btn').addEventListener('click', () => this.uiManager.openShareModal(this.currentMintedToken));
+    document.getElementById('detail-minted-btn').addEventListener('click', () => this.uiManager.openTokenDetail(this.currentMintedToken));
+    document.querySelectorAll('.filter-btn').forEach(btn => btn.addEventListener('click', (e) => { const filter = btn.getAttribute('data-filter'); if (filter) this.portfolioManager.setFilter(filter, btn); }));
+    document.getElementById('search-filter').addEventListener('input', () => this.portfolioManager.renderPortfolio());
+    document.getElementById('export-portfolio-btn').addEventListener('click', () => this.exportPortfolio());
+    document.getElementById('portfolio-grid').addEventListener('click', (e) => { const card = e.target.closest('.portfolio-card'); if (card && card.getAttribute('data-token-idx')) { const idx = parseInt(card.getAttribute('data-token-idx')); if (!isNaN(idx) && this.tokens[idx]) this.uiManager.openTokenDetail(this.tokens[idx]); } });
+    document.getElementById('leaderboard-list').addEventListener('click', (e) => { const card = e.target.closest('.lb-card'); if (card && card.getAttribute('data-token-idx')) { const idx = parseInt(card.getAttribute('data-token-idx')); if (!isNaN(idx) && this.tokens[idx]) this.uiManager.openTokenDetail(this.tokens[idx]); } });
+    document.getElementById('tokens-grid').addEventListener('click', (e) => { const card = e.target.closest('.token-card'); if (card && card.getAttribute('data-token-idx')) { const idx = parseInt(card.getAttribute('data-token-idx')); if (!isNaN(idx) && this.tokens[idx]) this.uiManager.openTokenDetail(this.tokens[idx]); } const shareBtn = e.target.closest('.share-token-btn'); if (shareBtn && shareBtn.getAttribute('data-token-idx')) { e.stopPropagation(); const idx = parseInt(shareBtn.getAttribute('data-token-idx')); if (!isNaN(idx) && this.tokens[idx]) this.uiManager.openShareModal(this.tokens[idx]); } });
+    document.getElementById('detail-actions').addEventListener('click', (e) => { if (e.target.classList.contains('share-detail-btn')) this.uiManager.openShareModal(this.currentDetailToken); else if (e.target.classList.contains('copy-detail-btn')) this.uiManager.copyCSS(this.currentDetailToken); else if (e.target.classList.contains('sell-detail-btn')) this.uiManager.sellToken(this.currentDetailToken); });
+    document.getElementById('close-detail-btn').addEventListener('click', () => this.uiManager.closeTokenDetail());
+    document.getElementById('token-detail-modal').addEventListener('click', (e) => { if (e.target === document.getElementById('token-detail-modal')) this.uiManager.closeTokenDetail(); });
+    document.getElementById('close-share-btn').addEventListener('click', () => this.uiManager.closeShareModal());
+    document.getElementById('copy-link-btn').addEventListener('click', () => this.uiManager.copyShareLink());
+    document.getElementById('download-card-btn').addEventListener('click', () => this.uiManager.showToast('Card download coming soon!', 'info'));
+    document.getElementById('share-modal').addEventListener('click', (e) => { if (e.target === document.getElementById('share-modal')) this.uiManager.closeShareModal(); });
+    document.getElementById('reveal-close').addEventListener('click', () => this.uiManager.closeReveal());
+    document.getElementById('tour-btn').addEventListener('click', () => this.uiManager.startTour());
+  }
+  exportPortfolio() {
+    if (!Array.isArray(this.tokens) || this.tokens.length === 0) { this.uiManager.showToast('No tokens to export', 'error'); return; }
+    const rows = [['ID','Name','Rarity','Mint Value','Current Value','P/L','Blockchain Code','Mint Date']];
+    this.tokens.forEach((t, i) => { const cv = this.portfolioManager.calculateCurrentValue(t); const pl = cv - t.mintValueUSD; rows.push([`#${i+1}`, t.name, t.rarity?.name || 'Common', t.mintValueUSD.toFixed(2), cv.toFixed(2), pl.toFixed(2), t.blockchainCode, new Date(t.mintTimestamp).toLocaleString()]); });
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const a = document.createElement('a'); a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv); a.download = `apt_portfolio_${Date.now()}.csv`; a.click();
+    this.uiManager.showToast('Portfolio exported as CSV!', 'success');
+  }
+  startCursorAnimation() {
+    const cursor = document.getElementById('cursor');
+    const ring = document.getElementById('cursor-ring');
+    let mx = 0, my = 0, rx = 0, ry = 0;
+    document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; cursor.style.left = mx + 'px'; cursor.style.top = my + 'px'; });
+    const animate = () => { rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12; ring.style.left = rx + 'px'; ring.style.top = ry + 'px'; requestAnimationFrame(animate); };
+    animate();
+  }
+}
+
+const app = new APTForgeApp();
+app.init();
+window.app = app;
+</script>
+</body>
+</html>
